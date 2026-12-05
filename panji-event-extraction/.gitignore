@@ -1,0 +1,22 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+.env
+# keluaran eksperimen & model (versikan dengan DVC / MLflow / object storage, bukan git)
+runs/
+models/
+*.pt
+*.joblib
+# data korpus asli (hak cipta/izin) tidak boleh masuk git; contoh dummy di data/sample/ boleh
+data/*
+!data/sample/
+!data/README.md

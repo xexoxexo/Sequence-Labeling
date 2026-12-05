@@ -1,0 +1,30 @@
+# Konfigurasi eksperimen utama. Jalankan:  panji-train --config configs/default.yaml
+data:
+  path: data/panji_event_annotations.jsonl   # korpus beranotasi (JSONL); JANGAN di-commit bila berhak cipta
+  split: [0.70, 0.15, 0.15]                  # train / dev / test, per cerita (doc_id)
+  max_warning_rate: 0.01                     # gagal bila >1% anotasi tidak cocok dengan teks
+  normalize: false                           # true = pakai spelling_map_path (ablasi normalisasi ejaan)
+  spelling_map_path: null                    # contoh: configs/spelling_map.json  {"tjari": "cari"}
+
+train:
+  seed: 42
+  max_len: 128
+  batch_size: 16
+  epochs: 15
+  patience: 4
+  lr: 3.0e-5
+  head_lr: 5.0e-4
+  weight_decay: 0.01
+  warmup_ratio: 0.1
+
+experiments:
+  - {name: "CRF (baseline)",                              kind: crf}
+  - {name: "IndoBERT + Softmax",                          kind: transformer, model: indobenchmark/indobert-base-p1, use_crf: false}
+  - {name: "IndoBERT + CRF",                              kind: transformer, model: indobenchmark/indobert-base-p1, use_crf: true}
+  - {name: "XLM-R + Softmax",                             kind: transformer, model: xlm-roberta-base,               use_crf: false}
+  - {name: "IndoBERT + Softmax (tanpa trigger marker)",   kind: transformer, model: indobenchmark/indobert-base-p1, use_crf: false, use_marker: false}
+
+# Gazetteer untuk fitur CRF (huruf kecil). Tambahkan nama tokoh/kerajaan dari korpus Anda.
+gazetteer:
+  GELAR:  [raden, prabu, dewi, patih, panji, sang, ki]
+  LOKASI: [jenggala, kediri, daha, ngurawan, gegelang]

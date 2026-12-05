@@ -1,0 +1,7 @@
+# Uji cepat tanpa torch/GPU/jaringan: hanya CRF.  panji-train --config configs/smoke.yaml --dummy
+data:
+  path: data/sample/panji_dummy_corpus.jsonl
+train:
+  seed: 42
+experiments:
+  - {name: "CRF (baseline)", kind: crf}
