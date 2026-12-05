@@ -1,23 +1,32 @@
-🚀 Fase 1: Migrasi Data Riil & Validasi (Minggu 1)
-Unggah Data Riil: Ganti data dummy dengan mengunggah berkas anotasi asli tim Anda sebagai panji_event_annotations.jsonl di panel kiri Colab.
-Pengujian Kesepakatan Anotator (IAA):
-Tugas: Jalankan fungsi pengukur kesepakatan annotator pada data sampel yang dianotasi ganda.
-Pertanyaan Reflektif: Jika nilai Cohen's Kappa yang Anda dapatkan di bawah 0.70, tindakan apa yang sebaiknya Anda dan tim lakukan terhadap pedoman anotasi (annotation guidelines) Anda?
-Validasi Warning Pemrosesan: Jalankan sel konversi data untuk memastikan tidak ada kesalahan koordinat/teks (warning konversi bernilai 0).
+# Roadmap & Jobdesk — Sequence Labeling Cerita Panji (Judul 4 · MongoDB + Google Colab)
 
+## 🚀 Fase 1: Import Dataset ke MongoDB & Persiapan Data Sequence Labeling (Minggu 1)
+1. **Import 1.000 Data ke MongoDB (`panji_event_db.annotated_events`):**
+   - Impor berkas `mongodb/annotated_events.json` lewat **MongoDB Compass** (*Add Data → Import JSON*) atau jalankan:
+     ```bash
+     python seed_mongodb.py --uri "mongodb+srv://<user>:<pass>@<cluster>.mongodb.net/" --seed
+     ```
+2. **Jalankan Skrip Persiapan Dataset di Google Colab:**
+   - Buka `Panji_Event_Extraction_Sequence_Labeling.ipynb` atau jalankan `colab_prepare_sequence_labeling_mongodb.py` di Google Colab dengan `MONGO_URI` tersimpan di *Colab Secrets*.
+   - Verifikasi hasil **Stratified Split** (700 Train / 150 Validation / 150 Test) berdasarkan `event_type`, konversi BIO Task 1 & Task 2 (`[TRG] ... [/TRG]`), dan **Subword Alignment** menggunakan `indolem/indobert-base-uncased` (`-100` pada `[CLS]`, `[SEP]`, `[PAD]`, serta subtoken `##...`).
+   - Pastikan hasil tersimpan di MongoDB (`panji_event_db.dataset_splits`) dan tercadangkan ke Google Drive dalam format `.jsonl`.
+3. **Validasi Kualitas & IAA:**
+   - Lakukan review manual / *double annotation* pada sampel 50–100 kalimat untuk pelaporan Cohen's Kappa di Bab 3–4.
 
-📊 Fase 2: Eksperimen Model & Tuning (Minggu 2)
-Pelatihan Model Baseline vs Transformer: Jalankan pengujian penuh untuk model CRF (baseline), IndoBERT (Softmax & CRF), dan XLM-R.
-Ablasi Fitur (Ablation Study): Uji model IndoBERT tanpa menggunakan penanda khusus [TRG] dan [/TRG], lalu uji efek normalisasi ejaan dengan mengisi kamus penyesuaian ejaan.
-Pertanyaan Reflektif: Mengapa perbandingan dengan baseline klasik (CRF) sangat krusial dicantumkan di Bab 4 skripsi Anda meskipun skor transformer diperkirakan jauh lebih tinggi?
+## 📊 Fase 2: Eksperimen Model Sequence Labeling & Ablasi (Minggu 2)
+1. **Pelatihan Model dari `panji_event_db.dataset_splits`:**
+   - Jalankan eksperimen penuh di notebook: **CRF (baseline klasik)**, **BiLSTM-CRF (baseline neural)**, **IndoBERT (`indolem/indobert-base-uncased`) + Softmax**, **IndoBERT + CRF**, dan **XLM-R + Softmax**.
+2. **Ablation Study:**
+   - Bandingkan performa Task 2 **dengan** vs **tanpa** penanda `[TRG]` dan `[/TRG]`, serta manfaat layer CRF di atas IndoBERT.
 
+## 🔍 Fase 3: Evaluasi Span-Level, Confusion Matrix & Error Analysis (Minggu 3)
+1. **Evaluasi Metrik Lengkap:**
+   - Laporkan Trigger ID/Cls F1, Argument ID/Role F1, **E2E Event F1**, dan **Confusion Matrix** pada test set (150 kalimat).
+2. **Error Analysis:**
+   - Ekstrak tabel kesalahan otomatis pada test set dan kelompokkan penyebab error (batas span, multi-event, coreference, variasi nama tokoh).
 
-🔍 Fase 3: Analisis Kesalahan (Error Analysis) & Interpretasi (Minggu 3)
-Evaluasi End-to-End: Analisis metrik ketat E2E Event F1 pada data uji.
-Identifikasi Pola Kegagalan: Ekstrak tabel kesalahan otomatis menggunakan fungsi analisis kesalahan yang ada di akhir modul.
-Pertanyaan Reflektif: Dari prediksi salah yang muncul, bagaimana Anda mengelompokkan kesalahan yang murni disebabkan oleh batasan tokenisasi versus kesalahan yang disebabkan oleh ambiguitas konteks kalimat Panji?
-
-
-📝 Fase 4: Integrasi Sistem & Penyusunan Laporan (Minggu 4)
-Penyimpanan Artefak: Amankan bobot model terbaik beserta konfigurasinya.
-Dokumentasi Bab 4 & 5: Pindahkan hasil visualisasi distribusi data, tabel perbandingan eksperimen, dan contoh prediksi sukses/gagal ke draf laporan Anda.
+## 📝 Fase 4: Simpan Artefak Model, Demo & Laporan Akhir (Minggu 4)
+1. **Simpan & Uji Muat Ulang Model:**
+   - Jalankan `save_artifacts()` dan `load_artifacts()` ke Google Drive agar model siap dibungkus ke API FastAPI / aplikasi demo web.
+2. **Dokumentasi Laporan Capstone:**
+   - Pindahkan tabel distribusi stratified, hasil alignment subword, perbandingan model, confusion matrix, dan contoh output JSON ke laporan akhir.
