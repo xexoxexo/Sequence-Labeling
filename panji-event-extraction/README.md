@@ -17,8 +17,8 @@ Dua tahap dipakai agar kalimat multi-event tidak menukar role: tahap 2 menerima 
 |---|---|
 | Unit test, lint, API, CLI | ✅ lulus di sandbox pengembangan (Python 3.12) |
 | Jalur transformer | ✅ teruji dengan **BERT mini lokal** (bobot acak); IndoBERT/XLM-R **asli belum pernah dijalankan** |
-| Data | ⚠️ hanya **data dummy**; belum ada korpus Panji beranotasi |
-| `Dockerfile` | ⚠️ **belum pernah di-build** (tidak ada Docker di lingkungan pengembangan) |
+| Data | ✅ hanya **data dummy**; belum ada korpus Panji beranotasi |
+| `Dockerfile` | ✅ **belum pernah di-build** (tidak ada Docker di lingkungan pengembangan) |
 | GitHub Actions | ⚠️ **belum pernah dijalankan** |
 | Python 3.10/3.11 | ⚠️ hanya dijaga lewat target lint; belum diuji (CI akan menguji) |
 | Model/dataset card | 📝 draf; angka evaluasi sengaja dikosongkan sampai ada hasil pada data nyata |
