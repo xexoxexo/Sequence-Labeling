@@ -3,10 +3,10 @@
 Skrip Google Colab — Persiapan Dataset Sequence Labeling Cerita Panji dari MongoDB (Judul 4)
 =============================================================================================
 Alur end-to-end sesuai spesifikasi teknis:
-1. Mengambil 1.000 data beranotasi dari MongoDB: `panji_event_db.annotated_events`
+1. Mengambil 2.000 data beranotasi dari MongoDB: `panji_event_db.annotated_events`
    (tersedia helper auto-seed dari `panji_event_annotations.jsonl` / `mongodb/annotated_events.json`
    jika koleksi masih kosong).
-2. Membagi 1.000 data menjadi 70% Train (700), 15% Validation (150), dan 15% Test (150)
+2. Membagi 2.000 data menjadi 70% Train (1.400), 15% Validation (300), dan 15% Test (300)
    secara STRATIFIED berdasarkan distribusi `event_type`.
 3. Membentuk DUA format dataset Sequence Labeling dengan skema BIO (`B-`, `I-`, `O`):
    - Task 1 (Trigger Detection): tokenisasi kata -> `B-<EVENT_TYPE>`, `I-<EVENT_TYPE>`, `O`.
@@ -47,12 +47,17 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 # ============================================================================
 
 CONFIG: Dict[str, Any] = {
+    # Pilih mode sumber data:
+    #   True  -> pakai MongoDB (`panji_event_db.annotated_events` -> `panji_event_db.dataset_splits`) + backup .jsonl
+    #   False -> TANPA MongoDB (langsung baca `panji_event_annotations.jsonl` & simpan split .jsonl ke Drive/lokal)
+    "use_mongodb": True,
     # Koneksi MongoDB (prioritas: Colab Secrets -> env var MONGO_URI -> localhost)
     "mongo_uri": os.environ.get("MONGO_URI", "mongodb://localhost:27017"),
     "db_name": "panji_event_db",
     "source_collection": "annotated_events",
     "target_collection": "dataset_splits",
-    # Auto-seed jika koleksi `annotated_events` kosong
+    # Auto-seed / auto-upgrade jika koleksi `annotated_events` kosong atau < target_corpus_size (2.000)
+    "target_corpus_size": 2000,
     "auto_seed_if_empty": True,
     "seed_source_path": "panji_event_annotations.jsonl",
     # Split Stratified 70% / 15% / 15%
@@ -130,10 +135,13 @@ def load_annotated_events_from_mongodb(
     collection_name: str = "annotated_events",
     auto_seed_if_empty: bool = True,
     seed_source_path: str = "panji_event_annotations.jsonl",
+    target_corpus_size: int = 2000,
 ) -> Tuple[Any, List[Dict[str, Any]]]:
     """
     Menghubungkan ke MongoDB dan mengambil seluruh dokumen beranotasi dari
-    `panji_event_db.annotated_events`.
+    `panji_event_db.annotated_events`. Jika jumlah dokumen masih < `target_corpus_size`
+    (mis. masih kosong atau masih versi lama 1.000 dokumen), otomatis meng-upgrade koleksi
+    menjadi 2.000 dokumen kaya multi-event.
     """
     from pymongo import ASCENDING, MongoClient
 
@@ -142,20 +150,37 @@ def load_annotated_events_from_mongodb(
     col = db[collection_name]
 
     count = col.count_documents({})
-    if count == 0 and auto_seed_if_empty:
+    if count < target_corpus_size and auto_seed_if_empty:
         seed_path = Path(seed_source_path)
         if not seed_path.exists():
             seed_path = Path(__file__).resolve().parent / seed_source_path
-        if seed_path.exists():
-            print(f"[INFO] Koleksi {db_name}.{collection_name} kosong. Auto-seeding dari {seed_path}...")
-            from seed_mongodb import build_mongodb_documents, load_jsonl
 
-            docs = build_mongodb_documents(load_jsonl(seed_path))
-            col.insert_many(docs, ordered=True)
-            col.create_index([("sentence_id", ASCENDING)], unique=True)
-            col.create_index([("primary_event_type", ASCENDING)])
-            count = col.count_documents({})
-            print(f"[OK] Auto-seed selesai: {count} dokumen masuk ke {db_name}.{collection_name}")
+        from seed_mongodb import build_mongodb_documents, load_jsonl
+
+        raw_rows = load_jsonl(seed_path) if seed_path.exists() else []
+        if len(raw_rows) < target_corpus_size:
+            print(
+                f"[INFO] Meng-generate {target_corpus_size} kalimat Cerita Panji kaya multi-event..."
+            )
+            from generate_dataset_2000 import build_dataset
+
+            raw_rows = build_dataset(target_total=target_corpus_size, seed=2026)
+            with seed_path.open("w", encoding="utf-8") as f:
+                for r in raw_rows:
+                    f.write(json.dumps(r, ensure_ascii=False) + "\n")
+
+        print(
+            f"[INFO] Koleksi {db_name}.{collection_name} berisi {count} dokumen (< {target_corpus_size}). "
+            f"Memperbarui koleksi menjadi {len(raw_rows)} dokumen..."
+        )
+        docs = build_mongodb_documents(raw_rows)
+        col.delete_many({})
+        for i in range(0, len(docs), 500):
+            col.insert_many(docs[i : i + 500], ordered=True)
+        col.create_index([("sentence_id", ASCENDING)], unique=True)
+        col.create_index([("primary_event_type", ASCENDING)])
+        count = col.count_documents({})
+        print(f"[OK] Auto-seed/upgrade selesai: {count} dokumen masuk ke {db_name}.{collection_name}")
 
     docs = list(col.find({}).sort("sentence_id", ASCENDING))
     if not docs:
@@ -635,15 +660,50 @@ def export_backups_to_drive(
 # ORCHESTRATOR UTAMA
 # ============================================================================
 
+def load_annotated_events_from_jsonl_only(
+    seed_source_path: str = "panji_event_annotations.jsonl",
+    target_corpus_size: int = 2000,
+) -> List[Dict[str, Any]]:
+    """Mode TANPA MongoDB: memuat langsung dari file `.jsonl` (auto-generate jika < target_corpus_size)."""
+    seed_path = Path(seed_source_path)
+    if not seed_path.exists():
+        seed_path = Path(__file__).resolve().parent / seed_source_path
+
+    from seed_mongodb import build_mongodb_documents, load_jsonl
+
+    raw_rows = load_jsonl(seed_path) if seed_path.exists() else []
+    if len(raw_rows) < target_corpus_size:
+        print(f"[INFO] Meng-generate {target_corpus_size} kalimat Cerita Panji ke `{seed_path}`...")
+        from generate_dataset_2000 import build_dataset
+
+        raw_rows = build_dataset(target_total=target_corpus_size, seed=2026)
+        with seed_path.open("w", encoding="utf-8") as f:
+            for r in raw_rows:
+                f.write(json.dumps(r, ensure_ascii=False) + "\n")
+
+    docs = build_mongodb_documents(raw_rows)
+    print(f"[OK] Mode TANPA MongoDB: memuat {len(docs)} dokumen langsung dari `{seed_path}`.")
+    return docs
+
+
 def run_pipeline(cfg: Dict[str, Any] = CONFIG) -> Dict[str, Any]:
-    mongo_uri = resolve_mongo_uri(cfg["mongo_uri"])
-    client, raw_docs = load_annotated_events_from_mongodb(
-        mongo_uri=mongo_uri,
-        db_name=cfg["db_name"],
-        collection_name=cfg["source_collection"],
-        auto_seed_if_empty=cfg["auto_seed_if_empty"],
-        seed_source_path=cfg["seed_source_path"],
-    )
+    use_mongodb = cfg.get("use_mongodb", True)
+    client = None
+    if use_mongodb:
+        mongo_uri = resolve_mongo_uri(cfg["mongo_uri"])
+        client, raw_docs = load_annotated_events_from_mongodb(
+            mongo_uri=mongo_uri,
+            db_name=cfg["db_name"],
+            collection_name=cfg["source_collection"],
+            auto_seed_if_empty=cfg["auto_seed_if_empty"],
+            seed_source_path=cfg["seed_source_path"],
+            target_corpus_size=cfg.get("target_corpus_size", 2000),
+        )
+    else:
+        raw_docs = load_annotated_events_from_jsonl_only(
+            seed_source_path=cfg["seed_source_path"],
+            target_corpus_size=cfg.get("target_corpus_size", 2000),
+        )
 
     # 1. Stratified Split 70% / 15% / 15%
     splits = stratified_split_70_15_15(
@@ -736,7 +796,11 @@ def run_pipeline(cfg: Dict[str, Any] = CONFIG) -> Dict[str, Any]:
         "record_type": "metadata",
         "split": "all",
         "created_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-        "source_collection": f"{cfg['db_name']}.{cfg['source_collection']}",
+        "source_collection": (
+            f"{cfg['db_name']}.{cfg['source_collection']}"
+            if use_mongodb
+            else cfg["seed_source_path"]
+        ),
         "tokenizer_name": cfg["tokenizer_name"],
         "tokenizer_vocab_size": len(tokenizer),
         "special_markers": [cfg["trg_open"], cfg["trg_close"]],
@@ -764,17 +828,20 @@ def run_pipeline(cfg: Dict[str, Any] = CONFIG) -> Dict[str, Any]:
         "bio_conflicts": total_conflicts,
     }
 
-    # 4a. Simpan ke MongoDB `panji_event_db.dataset_splits`
-    save_splits_to_mongodb(
-        client=client,
-        db_name=cfg["db_name"],
-        collection_name=cfg["target_collection"],
-        task1_records=task1_all,
-        task2_records=task2_all,
-        metadata_doc=metadata_doc,
-        replace_existing=cfg["replace_existing_splits"],
-    )
-    client.close()
+    # 4a. Simpan ke MongoDB `panji_event_db.dataset_splits` (jika use_mongodb=True)
+    if use_mongodb and client is not None:
+        save_splits_to_mongodb(
+            client=client,
+            db_name=cfg["db_name"],
+            collection_name=cfg["target_collection"],
+            task1_records=task1_all,
+            task2_records=task2_all,
+            metadata_doc=metadata_doc,
+            replace_existing=cfg["replace_existing_splits"],
+        )
+        client.close()
+    else:
+        print("[INFO] Mode TANPA MongoDB aktif -> melewati penyimpanan ke server MongoDB.")
 
     # 4b. Ekspor cadangan `.jsonl` ke Google Drive (atau fallback lokal)
     export_dir = resolve_export_dir(cfg)

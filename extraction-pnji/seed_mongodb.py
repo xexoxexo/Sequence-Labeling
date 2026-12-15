@@ -1,14 +1,16 @@
 # -*- coding: utf-8 -*-
 """
-Seeder & Converter Dataset Cerita Panji (1.000 kalimat) ke MongoDB:
+Seeder & Converter Dataset Cerita Panji (2.000 kalimat kaya multi-event) ke MongoDB:
 Database   : panji_event_db
 Collection : annotated_events
 
 Fitur:
-1. Mengonversi `panji_event_annotations.jsonl` menjadi dokumen siap impor MongoDB:
+1. Jika `panji_event_annotations.jsonl` belum mencapai 2.000 kalimat, otomatis memanggil
+   `generate_dataset_2000.build_dataset(2000)` agar dataset lokal & file MongoDB ter-upgrade ke 2.000 kalimat.
+2. Mengonversi `panji_event_annotations.jsonl` menjadi dokumen siap impor MongoDB:
    - `mongodb/annotated_events.json` (JSON Array -> cocok untuk MongoDB Compass & `mongoimport --jsonArray`)
    - `mongodb/annotated_events_mongoimport.jsonl` (NDJSON -> cocok untuk `mongoimport`)
-2. (Opsional / saat dijalankan dengan `--seed`) Langsung mengunggah 1.000 dokumen ke
+3. (Opsional / saat dijalankan dengan `--seed`) Langsung mengunggah 2.000 dokumen ke
    MongoDB (`panji_event_db.annotated_events`) menggunakan pymongo + membuat index.
 
 Cara pakai:
@@ -136,7 +138,8 @@ def seed_to_mongodb(
         col.delete_many({})
 
     if docs:
-        col.insert_many(docs, ordered=True)
+        for i in range(0, len(docs), 500):
+            col.insert_many(docs[i : i + 500], ordered=True)
 
     col.create_index([("sentence_id", ASCENDING)], unique=True)
     col.create_index([("doc_id", ASCENDING)])
@@ -150,7 +153,13 @@ def seed_to_mongodb(
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Konversi & seed 1.000 dataset Cerita Panji ke MongoDB (panji_event_db.annotated_events)."
+        description="Konversi & seed 2.000 dataset Cerita Panji ke MongoDB (panji_event_db.annotated_events)."
+    )
+    parser.add_argument(
+        "--target-size",
+        type=int,
+        default=2000,
+        help="Jumlah kalimat target minimal (default: 2000)",
     )
     parser.add_argument(
         "--input",
@@ -182,7 +191,17 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    raw_rows = load_jsonl(args.input)
+    raw_rows = load_jsonl(args.input) if args.input.exists() else []
+    if len(raw_rows) < args.target_size:
+        print(f"[INFO] `{args.input.name}` berisi {len(raw_rows)} baris (< {args.target_size}). Meng-generate {args.target_size} kalimat...")
+        from generate_dataset_2000 import build_dataset
+
+        raw_rows = build_dataset(target_total=args.target_size, seed=2026)
+        with args.input.open("w", encoding="utf-8") as f:
+            for r in raw_rows:
+                f.write(json.dumps(r, ensure_ascii=False) + "\n")
+        print(f"[OK] `{args.input}` diperbarui menjadi {len(raw_rows)} kalimat.")
+
     docs = build_mongodb_documents(raw_rows)
     export_mongo_files(docs, args.out_dir)
 
