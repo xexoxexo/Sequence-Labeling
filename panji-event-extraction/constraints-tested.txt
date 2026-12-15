@@ -1,0 +1,21 @@
+# Versi yang dipakai saat pengujian (Python 3.12.3, Linux). Pakai sebagai constraint untuk instalasi yang bisa
+# direproduksi:  pip install -c constraints-tested.txt -e ".[serve,dev]"
+# torch dan transformers dikunci terpisah karena varian build-nya berbeda per platform (CPU/CUDA):
+#   teruji dengan torch==2.15.0 dan transformers==5.25.1 (tokenizers==0.23.3)
+numpy==2.5.4
+pandas==3.0.6
+scikit-learn==1.9.1
+seqeval==1.2.2
+sklearn-crfsuite==0.5.0
+python-crfsuite==0.9.12
+PyYAML==6.0.3
+joblib==1.6.0
+pytorch-crf==0.7.2
+fastapi==0.165.1
+starlette==1.10.0
+pydantic==2.14.4
+uvicorn==0.55.0
+httpx==0.29.0
+pytest==9.2.0
+pytest-cov==7.1.0
+ruff==0.17.6
