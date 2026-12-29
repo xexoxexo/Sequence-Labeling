@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 # Identifikasi Event dan Argumen pada Teks Cerita Panji Menggunakan Pendekatan *Sequence Labeling*
 
 **Capstone Project Ganjil 2026/2027 · Program Studi Sistem Informasi · FTIK Universitas Nusantara PGRI (UNP) Kediri**  
