@@ -493,4 +493,4 @@ Capstone Project — **Program Studi Sistem Informasi, Fakultas Teknik dan Ilmu 
 * **Kontributor:**
   * Zaky Arman Maulana ([@xexoxexo](https://github.com/xexoxexo))
   * Fahrizal Arya ([@FahrizalArya8](https://github.com/FahrizalArya8))
->>>>>>> 395f8b04a59e39c501751d90b32f80c74cc91a35
+
